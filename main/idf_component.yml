@@ -1,3 +1,4 @@
 dependencies:
   espressif/led_strip: ^3.0.0
-  iamflinks/i2c_lcd_pcf8574: "*"
+  iamflinks/i2c_lcd_pcf8574: '*'
+  esp-idf-lib/dht: ^1.2.0

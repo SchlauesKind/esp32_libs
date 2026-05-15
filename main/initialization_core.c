@@ -1,9 +1,11 @@
+#include <stdio.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "driver/i2c.h"
 #include "i2c_lcd_pcf8574.h"
+#include "dht.h"
 
 // I2C configuration
 #define I2C_MASTER_SCL_IO 0        // GPIO number for I2C master clock
@@ -14,10 +16,16 @@
 #define LCD_COLS 16                 // Number of columns in the LCD
 #define LCD_ROWS 2                  // Number of rows in the LCD
 
+// DHT sensor configuration
+#define SENSOR_TYPE DHT_TYPE_DHT11
+#define DHT_SENSOR_PIN 2
 
-i2c_lcd_pcf8574_handle_t lcd;
+struct DHT_DATA_OUTPUT
+{
+    float temperature;
+    float humidity;
+};
 
-// Two custom characters
 uint8_t dotOff[] = {0b00000, 0b01110, 0b10001, 0b10001,
                   0b10001, 0b01110, 0b00000, 0b00000};
 uint8_t dotOn[] = { 0b00000, 0b01110, 0b11111, 0b11111,
@@ -36,33 +44,46 @@ void i2c_master_init() {
     ESP_ERROR_CHECK(i2c_driver_install(I2C_MASTER_NUM, conf.mode, 0, 0, 0));
 }
 
+struct DHT_DATA_OUTPUT dht_test(void)
+{
+    struct DHT_DATA_OUTPUT data;
+    float temperature, humidity;
+    if (dht_read_float_data(SENSOR_TYPE, DHT_SENSOR_PIN, &humidity, &temperature) == ESP_OK)
+    {
+        data.temperature = temperature;
+        data.humidity = humidity;
+    }
+    return data;
+}
 
 void app_main(void)
 {
+    struct DHT_DATA_OUTPUT data;
+    vTaskDelay(pdMS_TO_TICKS(2000));
     ESP_LOGI("I2C", "Initializing I2C");
     i2c_master_init();
 
+    i2c_lcd_pcf8574_handle_t lcd;
     ESP_LOGI("LCD", "Initializing LCD");
     lcd_init(&lcd, LCD_ADDR, I2C_MASTER_NUM);
     lcd_begin(&lcd, LCD_COLS, LCD_ROWS);
-
     ESP_LOGI("LCD", "LCD initialized");
-
-    lcd_create_char(&lcd, 1, dotOff);
-    lcd_create_char(&lcd, 2, dotOn);
-
-    // Turn on the backlight
     lcd_set_backlight(&lcd, 255);
-/*
-    // Print a message
-    lcd_set_cursor(&lcd, 0, 0);
-    lcd_print(&lcd, "Hello, ESP32!");
-    lcd_set_cursor(&lcd, 0, 1);
-    lcd_print(&lcd, "LCD Test");
-    vTaskDelay(2000 / portTICK_PERIOD_MS);
+    vTaskDelay(pdMS_TO_TICKS(2000));
 
-    while (1) {
-        
-        vTaskDelay(pdMS_TO_TICKS(500));
-    }*/
+    char humidity_str[16];
+    char temperature_str[16];
+
+    while (1)
+    {
+        data = dht_test();
+        ESP_LOGI("DHT", "Humidity: %.1f%% Temp: %.1fC\n", data.humidity, data.temperature);
+        snprintf(humidity_str, sizeof(humidity_str), "Humi: %.1f%%", data.humidity);
+        snprintf(temperature_str, sizeof(temperature_str), "Temp: %.1fC", data.temperature);
+        lcd_set_cursor(&lcd, 0, 0);
+        lcd_print(&lcd, humidity_str);
+        lcd_set_cursor(&lcd, 0, 1);
+        lcd_print(&lcd, temperature_str);
+        vTaskDelay(pdMS_TO_TICKS(2000));
+    }
 }
